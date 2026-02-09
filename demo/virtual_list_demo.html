@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>React Virtual List Demo</title>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        /**
+         * 🚀 高性能虚拟列表 (Virtual List) - 固定高度版
+         */
+        const VirtualList = ({ list = [], containerHeight = 400, itemHeight = 50, renderItem }) => {
+            const [scrollTop, setScrollTop] = useState(0);
+
+            // 1. 计算总高度
+            const totalHeight = list.length * itemHeight;
+
+            // 2. 核心计算公式
+            // 起始索引
+            const startIndex = Math.floor(scrollTop / itemHeight);
+            
+            // 可视区数量
+            const visibleCount = Math.ceil(containerHeight / itemHeight);
+            
+            // 结束索引 (+2 缓冲区)
+            const endIndex = Math.min(list.length, startIndex + visibleCount + 2);
+
+            // 3. 当前显示数据
+            const visibleData = list.slice(startIndex, endIndex);
+
+            // 4. 计算偏移量
+            const offsetY = startIndex * itemHeight;
+
+            const onScroll = (e) => {
+                setScrollTop(e.target.scrollTop);
+            };
+
+            return (
+                <div 
+                    style={{ 
+                        height: containerHeight, 
+                        overflow: 'auto', 
+                        position: 'relative', 
+                        border: '1px solid #ccc',
+                        background: '#fff',
+                        borderRadius: '8px',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+                    }}
+                    onScroll={onScroll}
+                >
+                    {/* 👻 幽灵占位区 */}
+                    <div style={{ height: totalHeight, visibility: 'hidden' }} />
+
+                    {/* 🎭 真实渲染区 */}
+                    <div
+                        style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            transform: `translateY(${offsetY}px)`
+                        }}
+                    >
+                        {visibleData.map((item, index) => {
+                            const realIndex = startIndex + index;
+                            return renderItem({ item, index: realIndex, style: { height: itemHeight } });
+                        })}
+                    </div>
+                </div>
+            );
+        };
+
+        // ============================================================
+        // 🎮 演示组件
+        // ============================================================
+        const VirtualListDemo = () => {
+            // 生成 100,000 条数据
+            const largeData = useMemo(() => 
+                Array.from({ length: 100000 }, (_, i) => ({ id: i, text: `Row Data #${i} - 🚀 Smooth Scrolling` }))
+            , []);
+
+            return (
+                <div style={{ maxWidth: 600, margin: '0 auto' }}>
+                    <h2 style={{ textAlign: 'center', color: '#333' }}>🏎️ Virtual List Performance Demo</h2>
+                    <p style={{ textAlign: 'center', color: '#666', marginBottom: 20 }}>
+                        Rendering <strong>100,000</strong> items clearly. <br/>
+                        Check the DOM inspector: only ~12 nodes exist!
+                    </p>
+                    
+                    <VirtualList
+                        list={largeData}
+                        containerHeight={500}
+                        itemHeight={60}
+                        renderItem={({ item, index, style }) => (
+                            <div 
+                                key={item.id} 
+                                style={{ 
+                                    ...style, 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    paddingLeft: 20,
+                                    boxSizing: 'border-box', // 重要：防止 padding 撑大盒子
+                                    borderBottom: '1px solid #eee',
+                                    backgroundColor: index % 2 === 0 ? '#fff' : '#fafafa',
+                                    color: '#333',
+                                    transition: 'background 0.2s'
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#e6f7ff'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = (index % 2 === 0 ? '#fff' : '#fafafa')}
+                            >
+                                <span style={{ 
+                                    fontWeight: 'bold', 
+                                    width: 60, 
+                                    color: '#1890ff',
+                                    flexShrink: 0 
+                                }}>
+                                    {index}
+                                </span>
+                                <span>{item.text}</span>
+                            </div>
+                        )}
+                    />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<VirtualListDemo />);
+    </script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tabs Final Version</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>body { font-family: -apple-system, sans-serif; background: #fafafa; padding: 40px; display: flex; justify-content: center; }</style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, createContext, useContext } = React;
+        const TabsContext = createContext();
+
+        const Tabs = ({ children, defaultValue }) => {
+            const [activeValue, setActiveValue] = useState(defaultValue);
+            return (
+                <TabsContext.Provider value={{ activeValue, setActiveValue }}>
+                    <div style={{ fontFamily: 'system-ui' }}>{children}</div>
+                </TabsContext.Provider>
+            );
+        };
+
+        const List = ({ children }) => (
+            <div style={{ display: 'flex', borderBottom: '2px solid #eaeaea', marginBottom: 24, gap: 24 }}>
+                {children}
+            </div>
+        );
+
+        const Tab = ({ children, value }) => {
+            const { activeValue, setActiveValue } = useContext(TabsContext);
+            const isActive = activeValue === value;
+            return (
+                <button
+                    onClick={() => setActiveValue(value)}
+                    style={{
+                        background: 'transparent', border: 'none', padding: '12px 0',
+                        fontSize: 16, cursor: 'pointer',
+                        color: isActive ? '#000' : '#888',
+                        // Fixed: Use text-shadow to simulate bold without layout shift
+                        textShadow: isActive ? '0 0 0.5px black' : 'none',
+                        fontWeight: 400, // Keep font-weight constant
+                        borderBottom: isActive ? '2px solid black' : '2px solid transparent',
+                        marginBottom: -2, transition: 'all 0.2s'
+                    }}
+                >
+                    {children}
+                </button>
+            );
+        };
+
+        const Panel = ({ children, value }) => {
+            const { activeValue } = useContext(TabsContext);
+            if (activeValue !== value) return null;
+            return <div style={{ animation: 'fade 0.4s ease-out' }}>{children}</div>;
+        };
+
+        Tabs.List = List;
+        Tabs.Tab = Tab;
+        Tabs.Panel = Panel;
+
+        const App = () => (
+            <div style={{ background: 'white', width: 500, padding: 32, borderRadius: 16, boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
+                <h2 style={{marginTop:0}}>Dashboard</h2>
+                <Tabs defaultValue="overview">
+                    <Tabs.List>
+                        <Tabs.Tab value="overview">Overview</Tabs.Tab>
+                        <Tabs.Tab value="analytics">Analytics</Tabs.Tab>
+                        <Tabs.Tab value="reports">Reports</Tabs.Tab>
+                    </Tabs.List>
+
+                    <Tabs.Panel value="overview">
+                        <div style={{padding: 20, background: '#f5f5f7', borderRadius: 8}}>
+                            <h3>Welcome back, User!</h3>
+                            <p>Here is what's happening with your projects today.</p>
+                        </div>
+                    </Tabs.Panel>
+                    
+                    <Tabs.Panel value="analytics">
+                        <div style={{height: 100, background: '#e1f5fe', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0288d1'}}>
+                            Analytics Chart Placeholder
+                        </div>
+                    </Tabs.Panel>
+
+                    <Tabs.Panel value="reports">
+                        <p>No new reports generated this week.</p>
+                        <button style={{padding: '8px 16px', background: 'black', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer'}}>Generate Now</button>
+                    </Tabs.Panel>
+                </Tabs>
+            </div>
+        );
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+    <style>@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }</style>
+</body>
+</html>

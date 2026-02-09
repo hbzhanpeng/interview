@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tabs Stage 2 Demo</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>body { font-family: sans-serif; padding: 40px; }</style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, createContext, useContext } = React;
+
+        // --- Your Implementation ---
+        const TabsContext = createContext();
+
+        const Tabs = ({ children, defaultValue }) => {
+            const [activeValue, setActiveValue] = useState(defaultValue);
+            return (
+                <TabsContext.Provider value={{ activeValue, setActiveValue }}>
+                    <div style={{ border: '1px solid #ccc', borderRadius: 8, padding: 20, boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+                        {children}
+                    </div>
+                </TabsContext.Provider>
+            );
+        };
+
+        const Tab = ({ children, value }) => {
+            const { activeValue, setActiveValue } = useContext(TabsContext);
+            const isActive = activeValue === value;
+            return (
+                <button
+                    onClick={() => setActiveValue(value)}
+                    style={{
+                        padding: '10px 20px',
+                        marginRight: 10,
+                        border: 'none',
+                        background: isActive ? '#0070f3' : '#eaeaea',
+                        color: isActive ? 'white' : 'black',
+                        borderRadius: 4,
+                        cursor: 'pointer',
+                        fontWeight: 'bold',
+                        transition: '0.2s'
+                    }}
+                >
+                    {children}
+                </button>
+            );
+        };
+
+        const Panel = ({ children, value }) => {
+            const { activeValue } = useContext(TabsContext);
+            if (activeValue !== value) return null;
+            return <div style={{ marginTop: 20, fontSize: 18, animation: 'fadeIn 0.3s' }}>{children}</div>;
+        };
+
+        // --- Demo ---
+        const App = () => (
+            <Tabs defaultValue="apple">
+                <div style={{ paddingBottom: 15, borderBottom: '1px solid #eee' }}>
+                    <Tab value="apple">Apple 🍎</Tab>
+                    <Tab value="banana">Banana 🍌</Tab>
+                    <Tab value="grape">Grape 🍇</Tab>
+                </div>
+                <Panel value="apple">Apples are rich in fiber and vitamin C.</Panel>
+                <Panel value="banana">Bananas are high in potassium.</Panel>
+                <Panel value="grape">Grapes can be used to make wine.</Panel>
+            </Tabs>
+        );
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+    <style>
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</body>
+</html>

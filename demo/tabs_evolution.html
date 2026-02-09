@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tabs Component Evolution</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; padding: 40px; background: #f9f9f9; }
+        .card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 40px; }
+        h3 { margin-top: 0; color: #333; }
+        p.desc { color: #666; margin-bottom: 20px; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, createContext, useContext } = React;
+
+        // ---------- Stage 1: Rigid Implementation ----------
+        const RigidTabs = ({ items }) => {
+            const [activeId, setActiveId] = useState(items[0].id);
+            return (
+                <div>
+                    <div style={{ display: 'flex', borderBottom: '1px solid #ddd' }}>
+                        {items.map(item => (
+                            <button
+                                key={item.id}
+                                onClick={() => setActiveId(item.id)}
+                                style={{
+                                    padding: '10px 20px',
+                                    border: 'none',
+                                    background: 'none',
+                                    borderBottom: activeId === item.id ? '2px solid #1890ff' : 'none',
+                                    color: activeId === item.id ? '#1890ff' : '#666',
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
+                    <div style={{ padding: 20 }}>
+                        {items.find(item => item.id === activeId)?.content}
+                    </div>
+                </div>
+            );
+        };
+
+        // ---------- Stage 2: Compound Implementation ----------
+        const TabsContext = createContext();
+
+        const Tabs = ({ children, defaultValue }) => {
+            const [activeValue, setActiveValue] = useState(defaultValue);
+            return (
+                <TabsContext.Provider value={{ activeValue, setActiveValue }}>
+                    <div>{children}</div>
+                </TabsContext.Provider>
+            );
+        };
+
+        const List = ({ children }) => (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, borderBottom: '1px solid #eee' }}>
+                {children}
+            </div>
+        );
+
+        const Tab = ({ children, value }) => {
+            const { activeValue, setActiveValue } = useContext(TabsContext);
+            const isActive = activeValue === value;
+            return (
+                <button
+                    onClick={() => setActiveValue(value)}
+                    style={{
+                        padding: '8px 16px',
+                        border: 'none',
+                        background: isActive ? '#e6f7ff' : 'transparent',
+                        color: isActive ? '#096dd9' : '#666',
+                        borderRadius: '6px 6px 0 0',
+                        cursor: 'pointer',
+                        fontWeight: isActive ? 500 : 400
+                    }}
+                >
+                    {children}
+                </button>
+            );
+        };
+
+        const Panel = ({ children, value }) => {
+            const { activeValue } = useContext(TabsContext);
+            if (activeValue !== value) return null;
+            return <div style={{ padding: '20px 0', animation: 'fade 0.2s' }}>{children}</div>;
+        };
+
+        Tabs.List = List;
+        Tabs.Tab = Tab;
+        Tabs.Panel = Panel;
+
+        // ---------- Demo ----------
+        const App = () => (
+            <div style={{ maxWidth: 800, margin: '0 auto' }}>
+                <h1 style={{textAlign: 'center', marginBottom: 40}}>Evolution of Components</h1>
+                
+                <div className="card">
+                    <h3>🥚 Stage 1: The Rigid Way</h3>
+                    <p className="desc">Everything is controlled by a JSON config. Hard to customize styles per tab.</p>
+                    <RigidTabs 
+                        items={[
+                            { id: '1', label: 'Basic Info', content: 'Name: John Doe' },
+                            { id: '2', label: 'Details', content: 'Age: 30' }
+                        ]} 
+                    />
+                </div>
+
+                <div className="card">
+                    <h3>🦋 Stage 2: The Compound Way</h3>
+                    <p className="desc">Look at the code structure! We can inject custom buttons inside the tab bar effortlessly.</p>
+                    
+                    <Tabs defaultValue="code">
+                        {/* Custom Container for the Tab List */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #eee' }}>
+                            <Tabs.List>
+                                <Tabs.Tab value="code">Code 💻</Tabs.Tab>
+                                <Tabs.Tab value="preview">Preview 👁</Tabs.Tab>
+                            </Tabs.List>
+                            
+                            {/* 🔥 MAGIC: We can put a button right here inside the tab bar! */}
+                            <button style={{ border: 'none', background: 'none', color: '#999', cursor: 'pointer' }}>
+                                Copy Code 📋
+                            </button>
+                        </div>
+                        
+                        <Tabs.Panel value="code">
+                            <pre style={{ background: '#333', color: '#fff', padding: 10, borderRadius: 6 }}>
+                                console.log("Hello Compound!");
+                            </pre>
+                        </Tabs.Panel>
+                        <Tabs.Panel value="preview">
+                            <div style={{ padding: 20, background: '#f0f0f0', borderRadius: 6 }}>
+                                This is the preview area.
+                            </div>
+                        </Tabs.Panel>
+                    </Tabs>
+                </div>
+                
+                <style>{`@keyframes fade { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; } }`}</style>
+            </div>
+        );
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

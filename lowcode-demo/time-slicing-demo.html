@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>时间分片 (Time Slicing) 极简演示</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            padding: 2rem;
+            line-height: 1.5;
+            color: #333;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            align-items: center;
+        }
+
+        button {
+            padding: 0.8rem 1.5rem;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        input {
+            padding: 0.8rem;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            flex-grow: 1;
+        }
+
+        .status {
+            font-size: 0.9rem;
+            color: #666;
+            margin-bottom: 1rem;
+            padding: 1rem;
+            background: #f8fafc;
+            border-radius: 8px;
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 0.5rem;
+        }
+
+        li {
+            padding: 0.5rem;
+            background: #eee;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            text-align: center;
+        }
+
+        .highlight {
+            color: #2563eb;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>时间分片演示</h1>
+        <p>这个演示将向页面插入 <span class="highlight">100,000</span> 条数据。</p>
+
+        <div class="controls">
+            <button id="btn">开始渲染 (10万条)</button>
+            <button id="colorBtn" style="background: #e67e22;">瞬间改变所有颜色 (压力测试)</button>
+            <button id="clearBtn" style="background: #95a5a6;">清空</button>
+            <input type="text" placeholder="试试在这里打字，不会卡顿...">
+        </div>
+
+        <div id="status" class="status">等待开始...</div>
+        <ul id="list"></ul>
+    </div>
+
+    <script>
+        const btn = document.getElementById('btn');
+        const list = document.getElementById('list');
+        const colorBtn = document.getElementById('colorBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const status = document.getElementById('status');
+
+        let isColorChanged = false;
+
+        colorBtn.onclick = () => {
+            const startTime = performance.now();
+            const items = list.querySelectorAll('li');
+            if (items.length === 0) {
+                alert('请先渲染数据');
+                return;
+            }
+
+            status.textContent = '正在执行全量样式更新...';
+
+            // 强制同步执行，模拟重度交互
+            items.forEach(item => {
+                item.style.background = isColorChanged ? '#eee' : '#e1f5fe';
+                item.style.borderColor = isColorChanged ? 'transparent' : '#b3e5fc';
+            });
+
+            isColorChanged = !isColorChanged;
+
+            // 强制回流以测量真实耗时
+            const height = list.offsetHeight;
+
+            const endTime = performance.now();
+            status.textContent = `全量样式更新完成！耗时: ${(endTime - startTime).toFixed(2)}ms`;
+        };
+
+        clearBtn.onclick = () => {
+            list.innerHTML = '';
+            status.textContent = '已清空';
+            i = 0;
+            btn.disabled = false;
+        };
+
+        // 1. 创建 MessageChannel 用于在时间片用完时“让出”主线程
+        const channel = new MessageChannel();
+        const port = channel.port2;
+
+        let i = 0;
+        const total = 100000;
+
+        // 2. 核心工作循环
+        function workLoop() {
+            // 设定截止时间：当前时间 + 5ms
+            const deadline = performance.now() + 5;
+            console.log("🚀 ~ workLoop ~ deadline:", deadline)
+
+            // 在 5ms 的窗口期内，尽可能多地做任务
+            while (i < total && performance.now() < deadline) {
+                const li = document.createElement('li');
+                li.textContent = `Item ${i++}`;
+                list.appendChild(li);
+
+                if (i % 100 === 0) {
+                    status.textContent = `正在渲染: ${i} / ${total}`;
+                }
+            }
+
+            // 3. 关键判断：
+            if (i < total) {
+                // 时间到了但任务没做完 -> 发送消息，在下一个宏任务继续，给浏览器喘息（处理 UI）的时间
+                port.postMessage(null);
+            } else {
+                status.textContent = `✅ 渲染完成！共 ${total} 项`;
+                btn.disabled = false;
+            }
+        }
+
+        // 监听消息，一旦主线程空闲就会触发下一次 workLoop
+        channel.port1.onmessage = workLoop;
+
+        btn.onclick = () => {
+            btn.disabled = true;
+            i = 0;
+            list.innerHTML = '';
+            status.textContent = '准备开始...';
+            workLoop(); // 启动第一次循环
+        };
+    </script>
+</body>
+
+</html>

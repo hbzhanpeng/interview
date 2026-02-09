@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dynamic Virtual List Demo</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>body { font-family: sans-serif; padding: 20px; background: #eee; margin: 0; }</style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // 优化后的二分查找：寻找第一个 bottom >= scrollTop 的索引
+        const binarySearch = (list, scrollTop) => {
+            let start = 0;
+            let end = list.length - 1;
+            let tempIndex = -1;
+
+            while (start <= end) {
+                const mid = (start + end) >>> 1;
+                const midVal = list[mid].bottom;
+                
+                if (midVal >= scrollTop) {
+                    tempIndex = mid;
+                    end = mid - 1; // 尝试往前找，看有没有更早满足条件的
+                } else {
+                    start = mid + 1;
+                }
+            }
+            // 如果没找到（说明scrollTop甚至大于最后一个元素的bottom），则返回最后一个
+            return tempIndex === -1 ? list.length - 1 : tempIndex;
+        };
+
+        const DynamicVirtualList = ({ list, containerHeight = 500, estimatedItemHeight = 50, renderItem }) => {
+            const [scrollTop, setScrollTop] = useState(0);
+            const itemsRef = useRef({});
+            
+            // 1. 初始化位置表
+            const [positions, setPositions] = useState(() => 
+                list.map((_, i) => ({
+                    index: i,
+                    height: estimatedItemHeight,
+                    top: i * estimatedItemHeight,
+                    bottom: (i + 1) * estimatedItemHeight,
+                    dft: true
+                }))
+            );
+
+            // 修正 startIndex 计算
+            const startIndex = binarySearch(positions, scrollTop);
+            
+            // 每次多渲染几个
+            const visibleCount = Math.ceil(containerHeight / estimatedItemHeight); 
+            const endIndex = Math.min(list.length, startIndex + visibleCount + 5);
+            
+            const visibleData = list.slice(startIndex, endIndex);
+
+            // 2. 测量并修正
+            useEffect(() => {
+                // 如果当前没有渲染数据，不执行
+                if (visibleData.length === 0) return;
+
+                const newPositions = [...positions];
+                let hasChange = false;
+
+                // 这里的 updatedOffset 用来解决“抖动”问题（高级优化），本次先只做基础高度修正
+                
+                visibleData.forEach((_, i) => {
+                    const idx = startIndex + i;
+                    const node = itemsRef.current[idx];
+                    
+                    // 必须保证节点和当前数据对应
+                    if (node && node.getAttribute('data-index') === String(idx)) {
+                        const rect = node.getBoundingClientRect();
+                        const height = rect.height;
+                        const oldHeight = newPositions[idx].height;
+                        const diff = height - oldHeight;
+
+                        if (Math.abs(diff) > 0.5) { 
+                            hasChange = true;
+                            newPositions[idx].height = height;
+                            newPositions[idx].bottom += diff;
+                            newPositions[idx].dft = false; // 标记已修正
+
+                            // 级联更新后续
+                            // 注意：这里简单的 for 循环在在 10000 条数据下可能会有性能压力
+                            // 实际生产中会使用“差分数组”或只更新到可视区底部，剩余的懒更新
+                            for (let k = idx + 1; k < newPositions.length; k++) {
+                                newPositions[k].top = newPositions[k-1].bottom;
+                                newPositions[k].bottom += diff;
+                            }
+                        }
+                    }
+                });
+
+                if (hasChange) {
+                    setPositions(newPositions);
+                }
+            }, [visibleData, positions, startIndex]); 
+
+            // Offset 也就去对应索引的 top
+            const currentOffset = startIndex > 0 ? positions[startIndex].top : 0;
+            
+            // 总高度
+            const totalHeight = positions[positions.length - 1].bottom;
+
+            return (
+                <div 
+                    style={{ height: containerHeight, overflow: 'auto', background: 'white', borderRadius: 8, position: 'relative' }}
+                    onScroll={e => {
+                        // 简单的防抖或节流可以加在这里，但 React 18 自动批处理通常足够
+                        setScrollTop(e.target.scrollTop); 
+                    }}
+                >
+                    {/* Phantom Div */}
+                    <div style={{ height: totalHeight, visibility: 'hidden' }} />
+                    
+                    {/* Render Area */}
+                    <div style={{ position: 'absolute', top: 0, width: '100%', transform: `translateY(${currentOffset}px)` }}>
+                        {visibleData.map((item, i) => {
+                            const realIndex = startIndex + i;
+                            return (
+                                <div 
+                                    key={item.id} 
+                                    data-index={realIndex} // 辅助验证
+                                    ref={el => { if(el) itemsRef.current[realIndex] = el }}
+                                >
+                                    {renderItem({ item, index: realIndex })}
+                                </div>
+                            );
+                        })}
+                    </div>
+                    
+                    {/* Debug Info Overlay */}
+                    <div style={{ position: 'fixed', bottom: 10, right: 10, background: 'rgba(0,0,0,0.7)', color: '#fff', padding: 8, fontSize: 12, pointerEvents: 'none' }}>
+                       Start: {startIndex} | Offset: {currentOffset.toFixed(0)} | TotalH: {totalHeight.toFixed(0)}
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const data = useMemo(() => Array.from({ length: 1000 }, (_, i) => ({
+                id: i,
+                text: `Row ${i}: ` + '🔥 Content '.repeat(Math.floor(Math.random() * 20) + 1)
+            })), []);
+
+            return (
+                <div style={{ maxWidth: 800, margin: '20px auto' }}>
+                    <h1>🚀 Dynamic Virtual List (Fixed)</h1>
+                    <DynamicVirtualList 
+                        list={data}
+                        renderItem={({ item, index }) => (
+                            <div style={{ 
+                                padding: '16px', 
+                                borderBottom: '1px solid #eee', 
+                                background: index % 2 ? '#fafafa' : '#fff',
+                                lineHeight: 1.5
+                            }}>
+                                <strong style={{color: 'blue'}}>#{index}</strong> {item.text}
+                            </div>
+                        )}
+                    />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

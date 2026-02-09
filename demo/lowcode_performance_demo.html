@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高性能低代码引擎 Demo - Formik + JsonLogic</title>
+    <!-- 引入 React (基础框架) -->
+    <script src="https://cdn.staticfile.org/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdn.staticfile.org/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+
+    <!-- 引入 Formik (尝试使用 unpkg 默认版本，通常会自动指向正确的 umd 文件) -->
+    <script src="https://unpkg.com/formik/dist/formik.umd.production.min.js"></script>
+
+    <!-- 引入 JsonLogic (使用 unpkg 的标准路径) -->
+    <script src="https://unpkg.com/json-logic-js/logic.js"></script>
+
+    <!-- 引入 Babel & Tailwind -->
+    <script src="https://cdn.staticfile.org/babel-standalone/7.23.10/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .render-count {
+            font-size: 10px;
+            color: #ef4444;
+            background: #fee2e2;
+            padding: 2px 4px;
+            border-radius: 4px;
+            margin-left: 8px;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-100 p-8">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // 调试用：检查全局变量是否加载成功
+        console.log('React loaded:', !!window.React);
+        console.log('Formik loaded:', !!window.Formik);
+        console.log('jsonLogic loaded:', !!window.jsonLogic);
+
+        const { useState, useEffect, useMemo, useContext, createContext, useRef, useSyncExternalStore, memo } = React;
+
+        // 兼容处理：尝试从不同的全局变量名获取 Formik
+        // 增加对 jsonLogic 变量名的兼容处理
+        const jl = window.jsonLogic || window.JsonLogic;
+
+        const FormikLib = window.Formik || window.formik;
+        if (!FormikLib) {
+            console.error('Formik library not found');
+        }
+
+        const FormikRoot = FormikLib.Formik;
+        const Field = FormikLib.Field;
+        const useFormikContext = FormikLib.useFormikContext;
+
+        // --- 1. 外部存储实现 (External Store) ---
+        // 这是阻断 Context 全量渲染的核心
+        class PathStore {
+            constructor(initialValues) {
+                this.state = initialValues;
+                this.listeners = new Set();
+            }
+
+            getSnapshot = () => this.state;
+
+            getFieldValue = (path) => {
+                return path.split('.').reduce((obj, key) => obj && obj[key], this.state);
+            };
+
+            setFieldValue = (path, value) => {
+                const newState = JSON.parse(JSON.stringify(this.state));
+                const keys = path.split('.');
+                const lastKey = keys.pop();
+                const target = keys.reduce((obj, key) => obj[key], newState);
+                target[lastKey] = value;
+
+                this.state = newState;
+                // 通知所有订阅者，携带变更路径信息
+                this.listeners.forEach(l => l(path));
+            };
+
+            subscribe = (listener) => {
+                this.listeners.add(listener);
+                return () => this.listeners.delete(listener);
+            };
+        }
+
+        const StoreContext = createContext(null);
+
+        // --- 2. 高性能订阅组件 (FastField) ---
+        const FastField = memo(({ name, label, logic }) => {
+            const store = useContext(StoreContext);
+            const renderCount = useRef(0);
+            renderCount.current++;
+
+            // 使用 useSyncExternalStore 订阅特定路径
+            const value = useSyncExternalStore(
+                (onStoreChange) => {
+                    return store.subscribe((changedPath) => {
+                        // 简单判断：如果当前字段是变更字段，或者受联动逻辑影响，则触发重渲染
+                        // 在真实项目中，这里会运行 DAG 引擎判断依赖关系
+                        if (changedPath === name || (logic && changedPath === logic.dependsOn)) {
+                            onStoreChange();
+                        }
+                    });
+                },
+                () => store.getFieldValue(name)
+            );
+
+            // 执行 JsonLogic 联动逻辑
+            const isVisible = useMemo(() => {
+                if (!logic) return true;
+                const engine = window.jsonLogic || window.JsonLogic || jl;
+                if (!engine) return true;
+                return engine.apply(logic.rule, store.getSnapshot());
+            }, [value, store.getSnapshot(), logic]);
+
+            if (!isVisible) return null;
+
+            return (
+                <div className="mb-4 p-4 border border-blue-200 bg-white rounded-lg shadow-sm">
+                    <div className="flex items-center mb-2">
+                        <label className="block text-sm font-medium text-gray-700">{label}</label>
+                        <span className="render-count">渲染次数: {renderCount.current}</span>
+                    </div>
+                    <input
+                        type="text"
+                        value={value || ''}
+                        onChange={(e) => store.setFieldValue(name, e.target.value)}
+                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                    />
+                    {logic && <p className="mt-1 text-xs text-gray-500">联动逻辑: {JSON.stringify(logic.rule)}</p>}
+                </div>
+            );
+        });
+
+        // --- 3. 传统 Formik 字段 (用于对比) ---
+        const StandardField = ({ name, label }) => {
+            const renderCount = useRef(0);
+            renderCount.current++;
+
+            return (
+                <Field name={name}>
+                    {({ field, form }) => (
+                        <div className="mb-4 p-4 border border-red-200 bg-red-50 rounded-lg shadow-sm">
+                            <div className="flex items-center mb-2">
+                                <label className="block text-sm font-medium text-red-700">{label} (传统渲染)</label>
+                                <span className="render-count">渲染次数: {renderCount.current}</span>
+                            </div>
+                            <input
+                                {...field}
+                                className="mt-1 block w-full px-3 py-2 border border-red-300 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500"
+                            />
+                            <p className="mt-1 text-xs text-red-400">注意：修改上方任何字段，我都会重渲染</p>
+                        </div>
+                    )}
+                </Field>
+            );
+        };
+
+        // --- 4. 主应用 ---
+        const App = () => {
+            const [store] = useState(() => new PathStore({
+                amount: '100',
+                reason: '',
+                other: '无关数据'
+            }));
+
+            // 模拟 100 个无关字段来测试性能
+            const dummyFields = Array.from({ length: 20 }, (_, i) => ({
+                name: `dummy_${i}`,
+                label: `性能测试字段 ${i}`
+            }));
+
+            return (
+                <div className="max-w-4xl mx-auto">
+                    <header className="mb-8">
+                        <h1 className="text-3xl font-bold text-gray-900">高性能低代码引擎演示</h1>
+                        <p className="text-gray-600 mt-2">演示如何通过“路径订阅”解决 Formik + JsonLogic 的全量更新问题</p>
+                    </header>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        {/* 左侧：高性能区域 */}
+                        <section>
+                            <h2 className="text-xl font-semibold mb-4 text-blue-600">方案 A：路径订阅 (你的亮点)</h2>
+                            <StoreContext.Provider value={store}>
+                                <FastField
+                                    name="amount"
+                                    label="金额 (输入 > 500 触发联动)"
+                                />
+                                <FastField
+                                    name="reason"
+                                    label="备注原因 (联动显示)"
+                                    logic={{
+                                        dependsOn: 'amount',
+                                        rule: { ">": [{ "var": "amount" }, 500] }
+                                    }}
+                                />
+                                {dummyFields.slice(0, 5).map(f => (
+                                    <FastField key={f.name} name={f.name} label={f.label} />
+                                ))}
+                            </StoreContext.Provider>
+                        </section>
+
+                        {/* 右侧：传统 Formik 区域 */}
+                        <section>
+                            <h2 className="text-xl font-semibold mb-4 text-red-600">方案 B：原生 Formik (对比)</h2>
+                            <FormikRoot initialValues={{ standard_1: '', standard_2: '' }}>
+                                <form>
+                                    <StandardField name="standard_1" label="传统字段 1" />
+                                    <StandardField name="standard_2" label="传统字段 2" />
+                                    <p className="text-sm text-gray-500 italic">
+                                        在右侧输入时，你会发现所有红色区域都在疯狂重渲染。而在左侧输入时，只有被修改的组件在更新。
+                                    </p>
+                                </form>
+                            </FormikRoot>
+                        </section>
+                    </div>
+
+                    <div className="mt-12 p-6 bg-blue-50 border border-blue-200 rounded-xl">
+                        <h3 className="text-lg font-bold text-blue-800 mb-2">架构解析 (面试必杀技):</h3>
+                        <ul className="list-disc list-inside text-blue-700 space-y-2 text-sm">
+                            <li><strong>阻断 Context</strong>: 我们将 Store 放入 Context，但其引用永远不变，从而彻底阻断了 React 的渲染树向下渗透。</li>
+                            <li><strong>精准订阅</strong>: 使用 <code>useSyncExternalStore</code> 建立局部订阅，只有路径匹配时才触发渲染。</li>
+                            <li><strong>JsonLogic 离线执行</strong>: 逻辑计算只在受影响的组件内运行，不阻塞全局。</li>
+                            <li><strong>DAG 依赖</strong>: (演示中简化) 真实场景下通过 DAG 预计算变更路径，一次性分发通知。</li>
+                        </ul>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(
+            <App />);
+    </script>
+</body>
+
+</html>

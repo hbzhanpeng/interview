@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>React in Shadow DOM Demo</title>
+    <!-- 引入 React 和 Babel (用于浏览器端编译 JSX) -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* [测试隔离性] 定义全局样式 */
+        h2 {
+            color: red !important; /* 试图将所有 h2 变红 */
+            text-decoration: underline;
+        }
+        button {
+            background-color: red !important; /* 试图将所有按钮变红 */
+            font-size: 50px;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Web Components + React 隔离演示</h1>
+    
+    <p>下面的红色 h2 和按钮受全局样式影响：</p>
+    <h2>我是外部的 H2 (红色)</h2>
+    <button>外部按钮 (红色)</button>
+
+    <hr style="margin: 30px 0;">
+
+    <p>下面的组件被包裹在 <strong>Shadow DOM</strong> 中，React 在其中运行。</p>
+    <p>请注意：外部的全局 CSS (红色样式) <strong>无法渗透</strong> 进去！</p>
+
+    <!-- 使用自定义元素 -->
+    <react-widget title="微前端组件"></react-widget>
+
+    <script type="text/babel">
+        const { useState, useEffect, createContext, useContext, useMemo } = React;
+
+        // ========================== Modal 架构核心代码 ==========================
+        const ModalContext = createContext();
+
+        const ModalBase = ({ isOpen, onClose, children }) => {
+            if (!isOpen) return null;
+            return ReactDOM.createPortal(
+                <div className="modal-overlay" onClick={onClose}>
+                    <div className="modal-content" onClick={e => e.stopPropagation()}>
+                        {children}
+                    </div>
+                    <style>{`
+                        .modal-overlay {
+                            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+                            background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
+                            z-index: 10000;
+                        }
+                        .modal-content {
+                            background: white; border-radius: 8px; width: 400px; padding: 0;
+                            box-shadow: 0 4px 12px rgba(0,0,0,0.15); font-family: sans-serif; color: #333;
+                            overflow: hidden;
+                        }
+                    `}</style>
+                </div>,
+                document.body // 依然渲染到 body 以确保 z-index
+            );
+        };
+
+        const ModalHeader = ({ children }) => <div style={{ padding: '16px', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>{children}</div>;
+        const ModalBody = ({ children }) => <div style={{ padding: '16px' }}>{children}</div>;
+        const ModalFooter = ({ children }) => <div style={{ padding: '12px', borderTop: '1px solid #eee', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>{children}</div>;
+
+        const ModalProvider = ({ children }) => {
+            const [modalConfig, setModalConfig] = useState(null);
+
+            const openModal = (config) => {
+                return new Promise((resolve, reject) => {
+                    setModalConfig({ ...config, resolve, reject, isOpen: true });
+                });
+            };
+
+            const closeModal = () => {
+                setModalConfig(prev => prev ? { ...prev, isOpen: false } : null);
+            };
+
+            return (
+                <ModalContext.Provider value={openModal}>
+                    {children}
+                    {modalConfig && (
+                        <ModalBase isOpen={modalConfig.isOpen} onClose={closeModal}>
+                            <ModalHeader>{modalConfig.title}</ModalHeader>
+                            <ModalBody>{modalConfig.content}</ModalBody>
+                            <ModalFooter>
+                                <button className="modal-btn" onClick={closeModal}>取消</button>
+                                <button className="modal-btn primary" onClick={() => { modalConfig.resolve('CONFIRMED'); closeModal(); }}>确定</button>
+                            </ModalFooter>
+                            <style>{`
+                                .modal-btn { padding: 6px 12px; border-radius: 4px; border: 1px solid #ddd; cursor: pointer; }
+                                .modal-btn.primary { background: #4CAF50; color: white; border: none; }
+                            `}</style>
+                        </ModalBase>
+                    )}
+                </ModalContext.Provider>
+            );
+        };
+
+        const useNiceModal = () => useContext(ModalContext);
+
+        // ========================== 展示页面组件 ==========================
+        const MyCard = ({ title }) => {
+            const [count, setCount] = useState(0);
+            const openModal = useNiceModal();
+
+            const handleDelete = async () => {
+                const result = await openModal({
+                    title: '确认删除',
+                    content: '你确定要删除这个计数器吗？此操作模拟了 Promise 化弹窗逻辑。'
+                });
+                if (result === 'CONFIRMED') {
+                    setCount(0);
+                }
+            };
+
+            return (
+                <div className="container">
+                    <style>{`
+                        .container { border: 2px dashed #4CAF50; padding: 20px; border-radius: 10px; background: #f9f9f9; text-align: center; margin-bottom: 20px; }
+                        h2 { color: #2E7D32; margin: 0; }
+                        .btn-group { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+                        .react-btn { padding: 8px 16px; background-color: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; }
+                        .react-btn.danger { background-color: #f44336; }
+                    `}</style>
+                    <h2>{title}</h2>
+                    <p>点击次数: {count}</p>
+                    <div className="btn-group">
+                        <button className="react-btn" onClick={() => setCount(c => c + 1)}>增加</button>
+                        <button className="react-btn danger" onClick={handleDelete}>删除 (Promise 弹窗)</button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ========================== Web Component 定义 ==========================
+        class ReactWidget extends HTMLElement {
+            connectedCallback() {
+                if (!this.mountPoint) {
+                    const shadow = this.attachShadow({ mode: 'open' });
+                    this.mountPoint = document.createElement('div');
+                    shadow.appendChild(this.mountPoint);
+                    
+                    const title = this.getAttribute('title');
+                    const root = ReactDOM.createRoot(this.mountPoint);
+                    
+                    // 核心：使用 ModalProvider 包裹
+                    root.render(
+                        <ModalProvider>
+                            <MyCard title={title} />
+                        </ModalProvider>
+                    );
+                }
+            }
+        }
+
+        customElements.define('react-widget', ReactWidget);
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh">
+
+<head>
+    <meta charset="utf-8">
+    <title>Node.js 资深专家进阶 - 第一阶段</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js/dist/reveal.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js/dist/theme/black.css">
+</head>
+
+<body>
+    <div class="reveal">
+        <div class="slides">
+            <!-- 全栈架构师开篇 -->
+            <section>
+                <h1>全栈前端架构师</h1>
+                <h3>冲击 BATJS 资深专家/架构师</h3>
+                <p>从底层原理到系统设计</p>
+            </section>
+
+            <!-- 路线图 -->
+            <section>
+                <h2>全栈架构路线图</h2>
+                <ul style="font-size: 0.8em;">
+                    <li class="fragment">第一阶段：核心原理 (V8, Browser, Network)</li>
+                    <li class="fragment">第二阶段：框架深度 (React Fiber, Vue 3)</li>
+                    <li class="fragment">第三阶段：工程化体系 (Webpack, Monorepo)</li>
+                    <li class="fragment">第四阶段：性能与稳定性 (Monitoring, LCP)</li>
+                    <li class="fragment">第五阶段：系统设计 (BFF, Micro-frontends)</li>
+                </ul>
+            </section>
+
+            <!-- 第一章：V8 引擎 -->
+            <section>
+                <section>
+                    <h2>第一章：JS 引擎 (V8)</h2>
+                    <p>为什么你的代码运行得慢？</p>
+                </section>
+                <section>
+                    <h3>V8 的隐藏类 (Hidden Class)</h3>
+                    <pre><code class="javascript">function Point(x, y) {
+    this.x = x;
+    this.y = y;
+}
+const p1 = new Point(1, 2);
+const p2 = new Point(3, 4); // 共享隐藏类</code></pre>
+                    <p>形状一致 = 性能起飞</p>
+                </section>
+                <section>
+                    <h3>内联缓存 (Inline Cache)</h3>
+                    <p>V8 会记住你上次访问属性的位置</p>
+                    <p class="fragment" style="color: red;">⚠️ 动态增删属性会导致 IC 失效！</p>
+                </section>
+            </section>
+            <section>
+                <h2>1.1 运行时架构</h2>
+                <ul>
+                    <li><strong>V8</strong>: JS 引擎</li>
+                    <li><strong>Libuv</strong>: 异步 I/O & 事件循环</li>
+                    <li><strong>Bindings</strong>: C++ 胶水层</li>
+                </ul>
+            </section>
+            <section>
+                <h2>Reactor 模式</h2>
+                <p>Node.js 高并发的核心秘密</p>
+                <ol>
+                    <li>分发请求 (Handler)</li>
+                    <li>非阻塞处理 (Demultiplexer)</li>
+                    <li>事件队列 (Queue)</li>
+                    <li>主线程回调 (Event Loop)</li>
+                </ol>
+            </section>
+            <section>
+                <h2>💡 面试真题：单线程与高并发</h2>
+                <blockquote style="font-size: 0.8em;">
+                    "Node.js 是单线程的，如何利用多核 CPU？"
+                </blockquote>
+                <p class="fragment" style="color: #42afff;">
+                    答：底层 Libuv 线程池 + 集群模式 (Cluster) / 工作线程 (Worker Threads)。
+                </p>
+            </section>
+            <section>
+                <h2>🧪 实验环节</h2>
+                <p>运行 <code>labs/architect_lab_1.js</code></p>
+                <p>观察同步任务与异步任务的执行差异</p>
+            </section>
+            <section>
+                <h2>1.2 事件循环与微任务</h2>
+                <div style="display: flex; justify-content: space-around;">
+                    <div style="background: #e74c3c; padding: 10px; border-radius: 5px;">
+                        <h4>process.nextTick</h4>
+                        <p>优先级：最高</p>
+                    </div>
+                    <div style="background: #f1c40f; padding: 10px; border-radius: 5px; color: black;">
+                        <h4>Promise.then</h4>
+                        <p>优先级：高</p>
+                    </div>
+                </div>
+                <p class="fragment" style="margin-top: 20px;">
+                    清空时机：阶段切换间隙 & 宏任务执行完后
+                </p>
+            </section>
+            <section>
+                <h2>Node.js 11+ 的变化</h2>
+                <p>与浏览器行为对齐</p>
+                <div style="font-size: 0.8em; text-align: left; background: #333; padding: 15px;">
+                    <p>旧版：[Timer 1, Timer 2] -> [Microtasks]</p>
+                    <p style="color: #2ecc71;">新版：Timer 1 -> [Microtasks] -> Timer 2 -> [Microtasks]</p>
+                </div>
+            </section>
+            <section>
+                <h2>🧪 实验环节 2</h2>
+                <p>运行 <code>labs/architect_lab_2.js</code></p>
+                <p>验证微任务的执行顺序与插队逻辑</p>
+            </section>
+            <!-- 第二阶段：核心进阶 -->
+            <section>
+                <section>
+                    <h2>🌿 第二阶段：核心进阶</h2>
+                    <h3>Buffer & Stream</h3>
+                    <p>处理“海量数据”的艺术</p>
+                </section>
+                <section>
+                    <h2>Buffer：堆外内存</h2>
+                    <ul>
+                        <li>不占用 V8 堆空间</li>
+                        <li>8KB 预分配池化策略</li>
+                        <li><code>alloc</code> vs <code>allocUnsafe</code></li>
+                    </ul>
+                </section>
+                <section>
+                    <h2>Stream：分片的力量</h2>
+                    <p>Readable -> Writable</p>
+                    <div style="background: #34495e; padding: 20px; border-radius: 10px;">
+                        <h4 style="color: #e67e22;">🔥 背压 (Backpressure)</h4>
+                        <p style="font-size: 0.8em;">当读得太快、写得太慢时，Node.js 如何自救？</p>
+                    </div>
+                </section>
+                <section>
+                    <h2>💡 面试真题</h2>
+                    <p>"如何手动实现 pipe 并处理背压？"</p>
+                    <pre><code class="javascript">if (!ws.write(chunk)) rs.pause();
+ws.on('drain', () => rs.resume());</code></pre>
+                </section>
+                <section>
+                    <h2>🧪 实验环节 4</h2>
+                    <p>运行 <code>labs/architect_lab_4.js</code></p>
+                    <p>见证 Stream 如何在 50MB 内存占用下处理超大文件</p>
+                </section>
+            </section>
+            <section>
+                <h2>EventEmitter 源码级拆解</h2>
+                <p>发布 / 订阅模式</p>
+                <pre><code class="javascript">class EventEmitter {
+  constructor() { this._events = {}; }
+  on(name, fn) { 
+    (this._events[name] || (this._events[name] = [])).push(fn); 
+  }
+}</code></pre>
+            </section>
+            <section>
+                <h2>💡 面试真题</h2>
+                <p>"EventEmitter 的 once 怎么实现？"</p>
+                <div class="fragment">
+                    <p style="color: #2ecc71;">答案：包裹 (Wrapper) 思想</p>
+                    <pre><code class="javascript">const wrapper = (...args) => {
+  fn(...args);
+  this.off(name, wrapper);
+};</code></pre>
+                </div>
+            </section>
+            <section>
+                <h2>🧪 源码挑战 5</h2>
+                <p>打开 <code>labs/architect_lab_5.js</code></p>
+                <p>亲手实现一个属于你的 EventEmitter</p>
+            </section>
+            </section>
+            <section>
+                <h2>V8 垃圾回收 (GC)</h2>
+                <p>为什么 Node.js 会内存溢出？</p>
+                <ul style="font-size: 0.8em;">
+                    <li><b>新生代：</b>Scavenge 算法 (复制)</li>
+                    <li><b>老生代：</b>Mark-Sweep / Mark-Compact</li>
+                    <li><b>优化：</b>增量标记 (Incremental Marking)</li>
+                </ul>
+            </section>
+            <section>
+                <h2>💡 面试真题</h2>
+                <p>"如何排查线上内存泄漏？"</p>
+                <ol style="font-size: 0.7em;">
+                    <li class="fragment">观察 <code>process.memoryUsage()</code> 趋势</li>
+                    <li class="fragment">打 <code>Heap Snapshot</code> (堆快照)</li>
+                    <li class="fragment">使用 Chrome DevTools 对比快照差异</li>
+                    <li class="fragment">查找被异常引用的闭包或全局变量</li>
+                </ol>
+            </section>
+            <section>
+                <h2>🧪 实验 6</h2>
+                <p>运行 <code>node --expose-gc labs/lesson2_v8.js</code></p>
+                <p>感受手动触发 GC 的过程</p>
+                <section>
+                    <h3>🤔 深度思考</h3>
+                    <p>为什么 GC 后内存没回初始值？</p>
+                    <ul style="font-size: 0.6em;">
+                        <li class="fragment"><b>对象晋升：</b>存活对象进入了“老生代”</li>
+                        <li class="fragment"><b>内存碎片：</b>清理后的空间不连续</li>
+                        <li class="fragment"><b>预占策略：</b>V8 拿到手的内存不愿轻易还给系统</li>
+                    </ul>
+                </section>
+                <section>
+                    <h2>性能分析 (Profiling)</h2>
+                    <p>如何找到内存泄漏的“凶手”？</p>
+                    <ul style="font-size: 0.8em;">
+                        <li><b>第一步：</b>打两个 <code>Heap Snapshot</code></li>
+                        <li><b>第二步：</b>进入 Chrome DevTools</li>
+                        <li><b>第三步：</b>使用 <code>Comparison</code> 视图</li>
+                        <li><b>第四步：</b>寻找 <code>Delta</code> 最大的对象</li>
+                    </ul>
+                </section>
+                <section>
+                    <h2>🧪 实验 7</h2>
+                    <p>运行 <code>node labs/lesson3_leak.js</code></p>
+                    <p>模拟闭包导致的内存泄漏</p>
+                </section>
+                <section>
+                    <h2>Buffer & Stream 深度解析</h2>
+                    <p>打破 V8 的内存枷锁</p>
+                    <ul style="font-size: 0.7em;">
+                        <li><b>堆外内存：</b>Buffer 不在 V8 堆中</li>
+                        <li><b>8KB 池化：</b>小 Buffer 的“拼单”艺术</li>
+                        <li><b>Backpressure：</b>Stream 的智能流量控制</li>
+                    </ul>
+                </section>
+                <section>
+                    <h2>💡 面试真题</h2>
+                    <p>"alloc vs allocUnsafe"</p>
+                    <div style="font-size: 0.8em;">
+                        <p>速度：allocUnsafe > alloc</p>
+                        <p>安全：alloc > allocUnsafe</p>
+                    </div>
+                </section>
+                <section>
+                    <h2>🧪 实验 8</h2>
+                    <p>运行 <code>node labs/lesson4_buffer_deep.js</code></p>
+                    <p>亲眼见证堆外内存的分配</p>
+                </section>
+                <section>
+                    <h2>Promise A+ 规范</h2>
+                    <p>JavaScript 异步的基石</p>
+                    <ul style="font-size: 0.7em;">
+                        <li><b>三个状态：</b>Pending, Fulfilled, Rejected</li>
+                        <li><b>状态不可逆：</b>一旦改变，永久生效</li>
+                        <li><b>Thenable：</b>支持链式调用的核心</li>
+                    </ul>
+                </section>
+                <section>
+                    <h2>💡 面试真题</h2>
+                    <p>"Promise 如何处理异步 resolve？"</p>
+                    <div class="fragment">
+                        <p style="color: #2ecc71; font-size: 0.8em;">答案：发布 / 订阅模式</p>
+                        <p style="font-size: 0.6em;">在 Pending 状态时，将回调存入数组；<br>当 resolve 被调用时，循环执行数组中的函数。</p>
+                    </div>
+                </section>
+                <section>
+                    <h2>🧪 源码挑战 9</h2>
+                    <p>打开 <code>labs/architect_lab_6.js</code></p>
+                    <p>开始编写你自己的 Promise 吧！</p>
+                </section>
+                <section>
+                    <h2>Promise 进阶：resolvePromise</h2>
+                    <p>处理“套娃”般的 Promise</p>
+                    <pre><code class="javascript">if (x instanceof MyPromise) {
+  x.then(y => resolvePromise(p2, y, resolve, reject));
+}</code></pre>
+                    <p style="font-size: 0.5em; color: #aaa;">支持 Thenable 对象，兼容其他 Promise 库</p>
+                </section>
+                <section>
+                    <h2>💡 面试真题</h2>
+                    <p>"Promise 为什么要设计成微任务？"</p>
+                    <ul style="font-size: 0.6em;">
+                        <li class="fragment">保证同步代码先执行</li>
+                        <li class="fragment">减少宏任务切换带来的性能损耗</li>
+                        <li class="fragment">确保异步流程的确定性</li>
+                    </ul>
+                </section>
+                <section>
+                    <h2>Promise 常用 API 手写</h2>
+                    <ul style="font-size: 0.6em;">
+                        <li><b>Promise.all:</b> 全部成功才成功，有一个失败就失败</li>
+                        <li><b>Promise.race:</b> 谁快谁赢（超时控制神器）</li>
+                        <li><b>Promise.allSettled:</b> 管你输赢，全都要拿到状态</li>
+                    </ul>
+                </section>
+                <section>
+                    <h2>💡 高级面试题</h2>
+                    <p>"如何限制异步并发数？"</p>
+                    <p style="font-size: 0.6em; color: #aaa;">场景：100 个图片下载任务，每次只能同时下 5 个</p>
+                    <div class="fragment">
+                        <p style="color: #2ecc71; font-size: 0.8em;">答案：维护一个正在执行的 Set</p>
+                        <pre><code class="javascript">if (executing.size >= limit) {
+  await Promise.race(executing);
+}</code></pre>
+                    </div>
+                </section>
+            </section>
+            <!-- 第七章：脱离框架的架构思维 -->
+            <section>
+                <section>
+                    <h1>第七章</h1>
+                    <h2>脱离框架的架构思维</h2>
+                    <p>不谈 NestJS，谈底层设计模式</p>
+                </section>
+                <section>
+                    <h2>IoC (控制反转)</h2>
+                    <p>“不要给我打电话，我会给你打的”</p>
+                    <pre><code class="javascript">// ❌ 耦合
+class Service { repo = new Repo() }
+
+// ✅ 解耦 (DI)
+class Service { constructor(repo) { this.repo = repo } }</code></pre>
+                </section>
+                <section>
+                    <h2>洋葱圈架构</h2>
+                    <img src="https://blog.cleancoder.com/uncle-bob/images/2012-08-13-the-clean-architecture/CleanArchitecture.jpg" alt="Clean Architecture" style="height: 400px;">
+                    <p style="font-size: 0.5em;">核心业务永远在最中心，外部框架只是插件</p>
+                </section>
+            </section>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/reveal.js/dist/reveal.js"></script>
+    <script>
+        Reveal.initialize();
+    </script>
+</body>
+
+</html>
